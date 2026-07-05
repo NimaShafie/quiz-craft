@@ -10,6 +10,7 @@ Usage:
 
 import base64
 import hashlib
+import html
 import json
 import logging
 import os
@@ -30,9 +31,28 @@ from generate_quiz_from_prompt import (  # single source of truth
     get_backend_config,
 )
 
-# ─────────────────────────────────────────────────────────────────────────────
+# Case-folded question-type identifiers used for display/formatting comparisons.
+_MC_L = "multiple choice"
+_TF_L = "true/false"
+_FIB_L = "fill in the blanks"
+
+
+def _quota_color(remaining: int) -> str:
+    if remaining >= 3:
+        return "#4caf82"
+    if remaining >= 1:
+        return "#f0a050"
+    return "#e05050"
+
+
+def _grade_label(pct: int) -> str:
+    if pct >= 90:
+        return "Excellent!"
+    if pct >= 70:
+        return "Good work!"
+    return "Keep practicing!"
+
 # Mode + Config
-# ─────────────────────────────────────────────────────────────────────────────
 HOSTED_MODE = os.environ.get("HOSTED_MODE", "").lower() in ("true", "1", "yes")
 
 MAX_QUESTIONS    = 20   if HOSTED_MODE else 40
@@ -46,9 +66,7 @@ TOPIC_SUGGESTIONS = [
     "Ancient Rome", "Solar system", "Cell biology", "World geography",
 ]
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Backend helpers (computed once per Streamlit re-run)
-# ─────────────────────────────────────────────────────────────────────────────
 _backend_cfg = get_backend_config()
 
 _KNOWN_PROVIDERS = {
@@ -84,9 +102,7 @@ def _backend_footer_html(cfg: dict) -> tuple[str, str, str]:
     model_base = model.split(":")[0]
     return '<a href="https://ollama.com">Ollama</a>', model, f'https://ollama.com/library/{model_base}'
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Page config
-# ─────────────────────────────────────────────────────────────────────────────
 st.set_page_config(
     page_title="QuizCraft — AI Generated Quizzes",
     page_icon="📝",
@@ -95,16 +111,12 @@ st.set_page_config(
     menu_items=None,
 )
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Paths
-# ─────────────────────────────────────────────────────────────────────────────
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 LOGO_PATH  = os.path.join(SCRIPT_DIR, "..", "images", "logo", "quiz-craft-logo.png")
 GEN_SCRIPT = os.path.join(SCRIPT_DIR, "generate_quiz_from_prompt.py")
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Logging
-# ─────────────────────────────────────────────────────────────────────────────
 _LOG_DIR = os.path.join(SCRIPT_DIR, "..", "logs")
 os.makedirs(_LOG_DIR, exist_ok=True)
 _log_handler = RotatingFileHandler(
@@ -119,9 +131,7 @@ _log_handler.setFormatter(logging.Formatter(
 logging.basicConfig(handlers=[_log_handler], level=logging.INFO)
 _logger = logging.getLogger("quizcraft")
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Theme CSS
-# ─────────────────────────────────────────────────────────────────────────────
 _THEME_CSS = """
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
@@ -368,9 +378,7 @@ label, [data-testid="stWidgetLabel"] p {
 </style>
 """
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Inject theme + logo
-# ─────────────────────────────────────────────────────────────────────────────
 if os.path.exists(LOGO_PATH):
     with open(LOGO_PATH, "rb") as _f:
         _logo_data = base64.b64encode(_f.read()).decode()
@@ -382,9 +390,7 @@ if os.path.exists(LOGO_PATH):
 else:
     st.html(_THEME_CSS)
 
-# ─────────────────────────────────────────────────────────────────────────────
 # LLM health check
-# ─────────────────────────────────────────────────────────────────────────────
 @st.cache_data(ttl=30)
 def _check_llm_health() -> tuple:
     """Returns (is_healthy: bool, detail: str). Cached for 30 s."""
@@ -411,9 +417,7 @@ def _check_llm_health() -> tuple:
     except Exception as e:
         return False, str(e)
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Rate limiting
-# ─────────────────────────────────────────────────────────────────────────────
 @dataclass
 class _IPRecord:
     timestamps: list = field(default_factory=list)
@@ -509,9 +513,7 @@ def validate_input(text: str) -> tuple:
             return False, text, "Please enter a more descriptive topic (at least 2 words)."
     return True, text, ""
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Session state
-# ─────────────────────────────────────────────────────────────────────────────
 defaults = {
     "quiz_generated": False, "quiz_data": None, "last_error": None,
     "quiz_mode": False, "current_q": 0, "answers": {}, "show_results": False, "quiz_topic": "",
@@ -521,9 +523,7 @@ for key, default in defaults.items():
     if key not in st.session_state:
         st.session_state[key] = default
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Helpers
-# ─────────────────────────────────────────────────────────────────────────────
 _MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_MB", "10")) * 1024 * 1024  # default 10 MB
 
 
@@ -549,7 +549,7 @@ def extract_text_from_file(uploaded_file) -> str:
             return ""
     return ""
 
-def run_generate_quiz(n_questions, difficulty, user_prompt, question_types) -> dict:
+def run_generate_quiz(n_questions, difficulty, user_prompt, question_types) -> dict | None:
     types_csv = ",".join(question_types)
     try:
         result = subprocess.run(
@@ -588,6 +588,38 @@ def run_generate_quiz(n_questions, difficulty, user_prompt, question_types) -> d
         return None
     return data
 
+def _answer_key_body(q: dict) -> str:
+    """Format the answer-key entry body (without the leading question number)."""
+    answer = q.get("answer", "")
+    qtype = q.get("type", "").strip().lower()
+    if qtype == _MC_L:
+        opts = q.get("options", [])
+        answer_clean = answer.split(". ", 1)[-1] if ". " in answer else answer
+        try:
+            idx = opts.index(answer_clean)
+            return f"({chr(97 + idx)})  {answer_clean}"
+        except ValueError:
+            return f"{answer}"
+    if qtype == _TF_L:
+        return f"({'a' if str(answer).lower() == 'true' else 'b'})  {answer}"
+    return f"{answer}"
+
+
+def _question_choices_text(q: dict) -> str:
+    """Return the choices block (options / True-False / blank) for the text export."""
+    qtype = q.get("type", "").strip().lower()
+    if qtype == _MC_L:
+        return "".join(
+            f"     {chr(96 + idx)})  {opt}\n"
+            for idx, opt in enumerate(q.get("options", []), 1)
+        )
+    if qtype == _TF_L:
+        return "     a)  True\n     b)  False\n"
+    if qtype == _FIB_L:
+        return "     Answer: ___________________________\n"
+    return ""
+
+
 def format_quiz_as_text(quiz_data: dict, topic: str = "") -> str:
     import datetime
     divider = "=" * 60
@@ -600,36 +632,15 @@ def format_quiz_as_text(quiz_data: dict, topic: str = "") -> str:
     out += divider + "\n\n"
 
     for i, q in enumerate(quiz_data.get("quiz", []), 1):
-        qtype = q.get("type", "").strip().lower()
         out += f"{i}.  {q['question']}\n"
-        if qtype == "multiple choice":
-            for idx, opt in enumerate(q.get("options", []), 1):
-                out += f"     {chr(96+idx)})  {opt}\n"
-        elif qtype == "true/false":
-            out += "     a)  True\n"
-            out += "     b)  False\n"
-        elif qtype == "fill in the blanks":
-            out += "     Answer: ___________________________\n"
+        out += _question_choices_text(q)
         out += "\n"
 
     out += thin + "\n"
     out += "  ANSWER KEY\n"
     out += thin + "\n"
     for i, q in enumerate(quiz_data.get("quiz", []), 1):
-        answer = q.get("answer", "")
-        qtype = q.get("type", "").strip().lower()
-        if qtype == "multiple choice":
-            opts = q.get("options", [])
-            answer_clean = answer.split(". ", 1)[-1] if ". " in answer else answer
-            try:
-                idx = opts.index(answer_clean)
-                out += f"  {i}.  ({chr(97+idx)})  {answer_clean}\n"
-            except ValueError:
-                out += f"  {i}.  {answer}\n"
-        elif qtype == "true/false":
-            out += f"  {i}.  ({'a' if str(answer).lower() == 'true' else 'b'})  {answer}\n"
-        else:
-            out += f"  {i}.  {answer}\n"
+        out += f"  {i}.  {_answer_key_body(q)}\n"
 
     out += "\n" + divider + "\n"
     out += "  Created with QuizCraft  |  github.com/NimaShafie/quiz-craft\n"
@@ -656,6 +667,21 @@ def _load_pdf_fonts(pdf: "FPDF") -> str:
             pdf.add_font("QCFont", "I", italic if os.path.exists(italic) else reg)
             return "QCFont"
     return "Helvetica"
+
+
+def _render_pdf_choices(pdf: "FPDF", q: dict, t, w, xpos, ypos) -> None:
+    """Render a question's choices block into the PDF, matching the text export layout."""
+    qtype = q.get("type", "").strip().lower()
+    if qtype == _MC_L:
+        for idx, opt in enumerate(q.get("options", []), 1):
+            pdf.multi_cell(w, 6, t(f"     {chr(96 + idx)})  {opt}"),
+                           new_x=xpos.LMARGIN, new_y=ypos.NEXT)
+    elif qtype == _TF_L:
+        pdf.cell(w, 6, "     a)  True", new_x=xpos.LMARGIN, new_y=ypos.NEXT)
+        pdf.cell(w, 6, "     b)  False", new_x=xpos.LMARGIN, new_y=ypos.NEXT)
+    elif qtype == _FIB_L:
+        pdf.cell(w, 6, "     Answer: ___________________________",
+                 new_x=xpos.LMARGIN, new_y=ypos.NEXT)
 
 
 def generate_quiz_pdf(quiz_data: dict, topic: str = "") -> bytes:
@@ -694,8 +720,6 @@ def generate_quiz_pdf(quiz_data: dict, topic: str = "") -> bytes:
 
     questions = quiz_data.get("quiz", [])
     for i, q in enumerate(questions, 1):
-        qtype = q.get("type", "").strip().lower()
-
         pdf.set_font(font, "B", 11)
         pdf.set_text_color(40, 55, 70)
         pdf.multi_cell(w, 7, t(f"{i}.  {q.get('question', '')}"),
@@ -703,16 +727,7 @@ def generate_quiz_pdf(quiz_data: dict, topic: str = "") -> bytes:
         pdf.set_font(font, "", 10)
         pdf.set_text_color(60, 75, 90)
 
-        if qtype == "multiple choice":
-            for idx, opt in enumerate(q.get("options", []), 1):
-                pdf.multi_cell(w, 6, t(f"     {chr(96+idx)})  {opt}"),
-                               new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        elif qtype == "true/false":
-            pdf.cell(w, 6, "     a)  True", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-            pdf.cell(w, 6, "     b)  False", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        elif qtype == "fill in the blanks":
-            pdf.cell(w, 6, "     Answer: ___________________________",
-                     new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        _render_pdf_choices(pdf, q, t, w, XPos, YPos)
         pdf.ln(3)
 
     # Answer key section
@@ -728,21 +743,8 @@ def generate_quiz_pdf(quiz_data: dict, topic: str = "") -> bytes:
     pdf.set_font(font, "", 10)
     pdf.set_text_color(40, 55, 70)
     for i, q in enumerate(questions, 1):
-        answer = q.get("answer", "")
-        qtype = q.get("type", "").strip().lower()
-        if qtype == "multiple choice":
-            opts = q.get("options", [])
-            answer_clean = answer.split(". ", 1)[-1] if ". " in answer else answer
-            try:
-                idx = opts.index(answer_clean)
-                ans_text = f"  {i}.  ({chr(97+idx)})  {answer_clean}"
-            except ValueError:
-                ans_text = f"  {i}.  {answer}"
-        elif qtype == "true/false":
-            ans_text = f"  {i}.  ({'a' if str(answer).lower() == 'true' else 'b'})  {answer}"
-        else:
-            ans_text = f"  {i}.  {answer}"
-        pdf.multi_cell(w, 6, t(ans_text), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.multi_cell(w, 6, t(f"  {i}.  {_answer_key_body(q)}"),
+                       new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     # Footer
     pdf.ln(6)
@@ -753,16 +755,14 @@ def generate_quiz_pdf(quiz_data: dict, topic: str = "") -> bytes:
 
     return bytes(pdf.output())
 
-# ─────────────────────────────────────────────────────────────────────────────
 # UI — Header
-# ─────────────────────────────────────────────────────────────────────────────
 st.title("QuizCraft")
 
 if HOSTED_MODE:
     st.caption("AI-powered quiz generator — free to use, works with any local or cloud LLM")
     used, total = get_remaining_quota()
     remaining = total - used
-    color = "#4caf82" if remaining >= 3 else ("#f0a050" if remaining >= 1 else "#e05050")
+    color = _quota_color(remaining)
     st.html(f'<div class="quota-badge" style="color:{color};">{remaining}/{total} generations remaining this hour</div>')
 else:
     st.caption(f"AI-powered quiz generator — powered by {_backend_display_name(_backend_cfg)} · swap any local or cloud LLM via config")
@@ -817,9 +817,7 @@ streamlit run src/quiz_craft.py
 
 st.markdown("---")
 
-# ─────────────────────────────────────────────────────────────────────────────
 # UI — Topic suggestions
-# ─────────────────────────────────────────────────────────────────────────────
 st.html('<p style="color:#6a8090;font-size:0.8rem;letter-spacing:0.5px;text-transform:uppercase;margin-bottom:0.4rem;">Quick topics</p>')
 _topic_cols = st.columns(4)
 for i, _topic in enumerate(TOPIC_SUGGESTIONS):
@@ -828,9 +826,7 @@ for i, _topic in enumerate(TOPIC_SUGGESTIONS):
             st.session_state.topic_suggestion = _topic
             st.rerun()
 
-# ─────────────────────────────────────────────────────────────────────────────
 # UI — Form
-# ─────────────────────────────────────────────────────────────────────────────
 with st.form(key="quiz_form"):
     uploaded_file = st.file_uploader(
         "Upload a TXT or PDF file", type=["txt", "pdf"],
@@ -868,9 +864,7 @@ with st.form(key="quiz_form"):
         use_container_width=True, type="primary",
     )
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Generation
-# ─────────────────────────────────────────────────────────────────────────────
 if submit:
     st.session_state.quiz_generated = False
     st.session_state.last_error = None
@@ -915,9 +909,7 @@ if submit:
 if st.session_state.last_error:
     st.error(f"Error: {st.session_state.last_error}")
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Results
-# ─────────────────────────────────────────────────────────────────────────────
 if st.session_state.quiz_generated and st.session_state.quiz_data:
     st.markdown("---")
     quiz_data = st.session_state.quiz_data
@@ -963,8 +955,8 @@ if st.session_state.quiz_generated and st.session_state.quiz_data:
 
     # ── Interactive quiz mode ──────────────────────────────────────────────
     if st.session_state.quiz_mode and not st.session_state.show_results:
-        mc_questions = [q for q in questions if q.get("type", "").lower() == "multiple choice"]
-        tf_questions = [q for q in questions if q.get("type", "").lower() == "true/false"]
+        mc_questions = [q for q in questions if q.get("type", "").lower() == _MC_L]
+        tf_questions = [q for q in questions if q.get("type", "").lower() == _TF_L]
         takeable = mc_questions + tf_questions
 
         if not takeable:
@@ -978,7 +970,7 @@ if st.session_state.quiz_generated and st.session_state.quiz_data:
                     # These three lines must be indented to stay inside the container
                     st.html(f'''<div class="quiz-question-card">
                         <div class="quiz-q-number">Question {idx + 1} of {len(takeable)}</div>
-                        <div class="quiz-q-text">{q["question"]}</div>
+                        <div class="quiz-q-text">{html.escape(q["question"])}</div>
                     </div>''')
                     st.progress(progress_val)
                     st.html('<div style="height:0.5rem"></div>')
@@ -996,7 +988,7 @@ if st.session_state.quiz_generated and st.session_state.quiz_data:
                         elif is_chosen:
                             st.error(f"✗  {opt}")
                         else:
-                            st.html(f'<div style="padding:0.4rem 0.8rem;color:#6a8090;font-size:0.92rem;">{opt}</div>')
+                            st.html(f'<div style="padding:0.4rem 0.8rem;color:#6a8090;font-size:0.92rem;">{html.escape(opt)}</div>')
                     else:
                         if st.button(opt, key=f"opt_{idx}_{opt}", use_container_width=True):
                             st.session_state.answers[idx] = opt
@@ -1016,8 +1008,8 @@ if st.session_state.quiz_generated and st.session_state.quiz_data:
 
     # ── Score results ──────────────────────────────────────────────────────
     elif st.session_state.quiz_mode and st.session_state.show_results:
-        mc_questions = [q for q in questions if q.get("type", "").lower() == "multiple choice"]
-        tf_questions = [q for q in questions if q.get("type", "").lower() == "true/false"]
+        mc_questions = [q for q in questions if q.get("type", "").lower() == _MC_L]
+        tf_questions = [q for q in questions if q.get("type", "").lower() == _TF_L]
         takeable = mc_questions + tf_questions
 
         correct = 0
@@ -1030,7 +1022,7 @@ if st.session_state.quiz_generated and st.session_state.quiz_data:
 
         total_q = len(takeable)
         pct = int((correct / total_q) * 100) if total_q > 0 else 0
-        grade = "Excellent!" if pct >= 90 else "Good work!" if pct >= 70 else "Keep practicing!"
+        grade = _grade_label(pct)
 
         st.html(f'''<div class="score-display">
             <div class="score-number">{correct}/{total_q}</div>
@@ -1048,9 +1040,7 @@ if st.session_state.quiz_generated and st.session_state.quiz_data:
         with st.expander("Preview Quiz", expanded=True):
             st.text(formatted)
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Footer
-# ─────────────────────────────────────────────────────────────────────────────
 _footer_backend, _footer_model, _footer_model_url = _backend_footer_html(_backend_cfg)
 
 st.html(f'''<div class="qc-footer">

@@ -27,8 +27,16 @@ import requests
 
 _logger = logging.getLogger("quizcraft.core")
 
+# Question type identifiers — single source of truth.
+MC = "Multiple Choice"
+TF = "True/False"
+FIB = "Fill in the Blanks"
+
+ANTHROPIC_BASE_URL = "https://api.anthropic.com"
+
 # Blocked cloud metadata endpoints (SSRF guard).
 _BLOCKED_HOSTS = frozenset(["169.254.169.254", "metadata.google.internal"])
+_PRIVATE_HOST_OVERRIDE = "ALLOW_PRIVATE_LLM_HOST"
 
 
 def _validate_backend_url(url: str) -> None:
@@ -42,17 +50,36 @@ def _validate_backend_url(url: str) -> None:
             f"LLM backend URL targets a blocked host ({host}). "
             "This host is a cloud metadata endpoint and cannot be used as an LLM backend."
         )
+    if os.environ.get(_PRIVATE_HOST_OVERRIDE, "").lower() in ("true", "1", "yes"):
+        return
     try:
         addr = ipaddress.ip_address(host)
         if addr.is_link_local:
             raise ValueError(
                 f"LLM backend URL targets a link-local address ({host}). "
-                "Set ALLOW_PRIVATE_LLM_HOST=true to override."
+                f"Set {_PRIVATE_HOST_OVERRIDE}=true to override."
             )
     except ValueError as exc:
         # Re-raise only if it's our explicit block, not the ip_address() parse failure.
         if "blocked" in str(exc) or "link-local" in str(exc):
             raise
+
+
+def _warn_if_cleartext_credential(base_url: str, api_key: str) -> None:
+    """Warn when a real API key would be sent to a non-loopback plaintext endpoint."""
+    if not api_key or api_key == "local":
+        return
+    parsed = urlparse(base_url)
+    if parsed.scheme != "http":
+        return
+    host = (parsed.hostname or "").lower()
+    if host in ("localhost", "127.0.0.1", "::1"):
+        return
+    _logger.warning(
+        "OPENAI_API_BASE uses http:// to a non-loopback host (%s); the API key will "
+        "transit in clear text. Use https:// for remote backends.",
+        host,
+    )
 
 
 def get_ollama_config():
@@ -103,10 +130,12 @@ def get_backend_config() -> dict:
     if backend == "openai":
         base_url = os.environ.get("OPENAI_API_BASE", "http://localhost:1234/v1").rstrip("/")
         _validate_backend_url(base_url)
+        api_key = os.environ.get("OPENAI_API_KEY", "local")
+        _warn_if_cleartext_credential(base_url, api_key)
         return {
             "type": "openai",
             "base_url": base_url,
-            "api_key": os.environ.get("OPENAI_API_KEY", "local"),
+            "api_key": api_key,
             "model": os.environ.get("OPENAI_MODEL", "local-model"),
         }
     if backend == "anthropic":
@@ -134,12 +163,12 @@ def check_llm_health(cfg: dict | None = None) -> dict:
             api_key = cfg.get("api_key", "")
             if not api_key:
                 return {
-                    "status": "error", "backend": "anthropic", "backend_url": "https://api.anthropic.com",
+                    "status": "error", "backend": "anthropic", "backend_url": ANTHROPIC_BASE_URL,
                     "model": cfg.get("model", ""), "model_available": False,
                     "available_models": [], "detail": "ANTHROPIC_API_KEY is not set.",
                 }
             return {
-                "status": "ok", "backend": "anthropic", "backend_url": "https://api.anthropic.com",
+                "status": "ok", "backend": "anthropic", "backend_url": ANTHROPIC_BASE_URL,
                 "model": cfg.get("model", ""), "model_available": True,
                 "available_models": [], "detail": "",
             }
@@ -179,7 +208,7 @@ def check_llm_health(cfg: dict | None = None) -> dict:
             ),
         }
     except requests.exceptions.ConnectionError:
-        target = cfg.get("base_url") or cfg.get("host", "https://api.anthropic.com")
+        target = cfg.get("base_url") or cfg.get("host", ANTHROPIC_BASE_URL)
         return {
             "status": "error", "backend": cfg.get("type", "unknown"), "backend_url": target,
             "model": cfg.get("model", ""), "model_available": False,
@@ -246,17 +275,17 @@ def build_prompt(n_questions, difficulty, topic, question_types):
     types_str = ", ".join(question_types)
 
     type_instructions = []
-    if "Multiple Choice" in question_types:
+    if MC in question_types:
         type_instructions.append(
             '- "Multiple Choice": provide exactly 4 options, only one correct. '
             'The "answer" field must exactly match one of the option strings.'
         )
-    if "True/False" in question_types:
+    if TF in question_types:
         type_instructions.append(
             '- "True/False": options must be exactly ["True", "False"]. '
             'The "answer" field must be exactly "True" or "False".'
         )
-    if "Fill in the Blanks" in question_types:
+    if FIB in question_types:
         type_instructions.append(
             '- "Fill in the Blanks": the question must contain ___ to mark the blank. '
             '"options" must be an empty array []. "answer" is the word/phrase for the blank.'
@@ -387,16 +416,16 @@ def extract_quiz_json(raw):
 
 
 TYPE_ALIASES = {
-    "multiplechoice": "Multiple Choice",
-    "multiple choice": "Multiple Choice",
-    "mcq": "Multiple Choice",
-    "true/false": "True/False",
-    "truefalse": "True/False",
-    "true or false": "True/False",
-    "fill in the blank": "Fill in the Blanks",
-    "fill in the blanks": "Fill in the Blanks",
-    "fillintheblank": "Fill in the Blanks",
-    "fill-in-the-blank": "Fill in the Blanks",
+    "multiplechoice": MC,
+    "multiple choice": MC,
+    "mcq": MC,
+    "true/false": TF,
+    "truefalse": TF,
+    "true or false": TF,
+    "fill in the blank": FIB,
+    "fill in the blanks": FIB,
+    "fillintheblank": FIB,
+    "fill-in-the-blank": FIB,
 }
 
 
@@ -406,7 +435,7 @@ def normalize_question(q):
     question = str(q.get("question", "")).strip()
     raw_type_key = q.get("type", "").strip().lower()
     normalized_type = TYPE_ALIASES.get(raw_type_key, None) or TYPE_ALIASES.get(
-        raw_type_key.replace(" ", "").replace("-", ""), "Multiple Choice"
+        raw_type_key.replace(" ", "").replace("-", ""), MC
     )
     options = q.get("options", [])
     answer = str(q.get("answer", "")).strip()
@@ -414,14 +443,14 @@ def normalize_question(q):
     if not question or not answer:
         return None
 
-    if normalized_type == "True/False":
+    if normalized_type == TF:
         options = ["True", "False"]
         answer = "True" if answer.lower() in ("true", "t", "yes", "1") else "False"
-    elif normalized_type == "Fill in the Blanks":
+    elif normalized_type == FIB:
         options = []
         if "___" not in question:
             question = question.rstrip("?") + " (___)"
-    elif normalized_type == "Multiple Choice":
+    elif normalized_type == MC:
         if not isinstance(options, list) or len(options) < 2:
             return None
         options = [str(o).strip() for o in options[:4]]
@@ -434,43 +463,28 @@ def normalize_question(q):
     }
 
 
-def generate_quiz(
-    number_of_questions=5,
-    difficulty="Medium",
-    user_prompt="",
-    question_types=None,
-    max_retries: int = 2,
-):
-    if question_types is None:
-        question_types = ["Multiple Choice"]
+def _dispatch_llm_call(cfg: dict, prompt: str, temperature: float) -> str:
+    """Route a single prompt to the configured backend and return the raw text."""
+    if cfg["type"] == "openai":
+        return call_openai_compatible(
+            prompt, cfg["base_url"], cfg["api_key"], cfg["model"], temperature
+        )
+    if cfg["type"] == "anthropic":
+        return call_anthropic(prompt, cfg["api_key"], cfg["model"], temperature)
+    return call_ollama(prompt, cfg["model"], cfg["host"], temperature)
 
-    safe_prompt = sanitize_prompt(user_prompt)
-    if not safe_prompt:
-        return {"quiz": [], "error": "Empty or invalid prompt after sanitization."}
 
-    cfg = get_backend_config()
-    profile = DIFFICULTY_PROFILES.get(difficulty, DIFFICULTY_PROFILES["Medium"])
-    temperature = cast(float, profile["temperature"])
-    prompt = build_prompt(number_of_questions, difficulty, safe_prompt, question_types)
-
-    # Emit progress markers to stderr when called as a subprocess by Streamlit.
-    _progress = os.environ.get("QUIZCRAFT_PROGRESS", "").lower() in ("1", "true", "yes")
-    if _progress:
-        sys.stderr.write("PROGRESS:connecting\n")
+def _emit_progress(marker: str) -> None:
+    if os.environ.get("QUIZCRAFT_PROGRESS", "").lower() in ("1", "true", "yes"):
+        sys.stderr.write(f"PROGRESS:{marker}\n")
         sys.stderr.flush()
 
-    raw = None
+
+def _call_llm_with_retries(cfg: dict, prompt: str, temperature: float, max_retries: int) -> dict:
+    """Return {"raw": str} on success or {"error": str} after exhausting retries."""
     for attempt in range(1, max_retries + 1):
         try:
-            if cfg["type"] == "openai":
-                raw = call_openai_compatible(
-                    prompt, cfg["base_url"], cfg["api_key"], cfg["model"], temperature
-                )
-            elif cfg["type"] == "anthropic":
-                raw = call_anthropic(prompt, cfg["api_key"], cfg["model"], temperature)
-            else:
-                raw = call_ollama(prompt, cfg["model"], cfg["host"], temperature)
-            break  # success
+            return {"raw": _dispatch_llm_call(cfg, prompt, temperature)}
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
             if attempt < max_retries:
                 wait = 2 ** attempt  # 2s, 4s
@@ -482,19 +496,43 @@ def generate_quiz(
                 continue
             target = cfg.get("base_url") or cfg.get("host", "")
             return {
-                "quiz": [],
                 "error": (
                     f"Cannot connect to LLM backend at {target} after {max_retries} attempts. "
                     "Verify the backend is running and reachable."
-                ),
+                )
             }
         except Exception as e:
             _logger.exception("Unexpected LLM error")
-            return {"quiz": [], "error": f"LLM error: {str(e)}"}
+            return {"error": f"LLM error: {str(e)}"}
+    return {"error": "LLM call did not complete."}
 
-    if _progress:
-        sys.stderr.write("PROGRESS:parsing\n")
-        sys.stderr.flush()
+
+def generate_quiz(
+    number_of_questions=5,
+    difficulty="Medium",
+    user_prompt="",
+    question_types=None,
+    max_retries: int = 2,
+):
+    if question_types is None:
+        question_types = [MC]
+
+    safe_prompt = sanitize_prompt(user_prompt)
+    if not safe_prompt:
+        return {"quiz": [], "error": "Empty or invalid prompt after sanitization."}
+
+    cfg = get_backend_config()
+    profile = DIFFICULTY_PROFILES.get(difficulty, DIFFICULTY_PROFILES["Medium"])
+    temperature = cast(float, profile["temperature"])
+    prompt = build_prompt(number_of_questions, difficulty, safe_prompt, question_types)
+
+    _emit_progress("connecting")
+    outcome = _call_llm_with_retries(cfg, prompt, temperature, max_retries)
+    if "error" in outcome:
+        return {"quiz": [], "error": outcome["error"]}
+    raw = outcome["raw"]
+
+    _emit_progress("parsing")
 
     data = extract_quiz_json(raw or "")
     if not data:

@@ -43,3 +43,10 @@ Thumbs.db
 deployment/cloudflared.conf
 deployment/nginx.conf
 logs/
+
+# Coverage artifacts
+coverage.xml
+.coverage
+
+# SonarQube — local-only config, not tracked
+sonar-project.properties

@@ -32,11 +32,16 @@ import json
 import requests
 from mcp.server.fastmcp import FastMCP
 
-from generate_quiz_from_prompt import DIFFICULTY_PROFILES, generate_quiz, get_backend_config
+from generate_quiz_from_prompt import (
+    DIFFICULTY_PROFILES,
+    FIB,
+    MC,
+    TF,
+    generate_quiz,
+    get_backend_config,
+)
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Server
-# ─────────────────────────────────────────────────────────────────────────────
 mcp = FastMCP(
     "QuizCraft",
     instructions=(
@@ -47,9 +52,7 @@ mcp = FastMCP(
     ),
 )
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Tools
-# ─────────────────────────────────────────────────────────────────────────────
 @mcp.tool()
 def generate_quiz_tool(
     topic: str,
@@ -77,15 +80,15 @@ def generate_quiz_tool(
           - answer (str): correct answer
     """
     if question_types is None:
-        question_types = ["Multiple Choice"]
+        question_types = [MC]
 
     if difficulty not in DIFFICULTY_PROFILES:
         difficulty = "Medium"
 
     n_questions = max(1, min(40, int(n_questions)))
 
-    valid_types = {"Multiple Choice", "True/False", "Fill in the Blanks"}
-    question_types = [t for t in question_types if t in valid_types] or ["Multiple Choice"]
+    valid_types = {MC, TF, FIB}
+    question_types = [t for t in question_types if t in valid_types] or [MC]
 
     result = generate_quiz(
         number_of_questions=n_questions,
@@ -171,15 +174,15 @@ def list_question_types() -> str:
     return json.dumps({
         "question_types": [
             {
-                "name": "Multiple Choice",
+                "name": MC,
                 "description": "4 options, one correct answer. Good for knowledge testing.",
             },
             {
-                "name": "True/False",
+                "name": TF,
                 "description": "Binary True/False questions. Good for fact verification.",
             },
             {
-                "name": "Fill in the Blanks",
+                "name": FIB,
                 "description": "Question contains ___ to mark a blank the user must fill in.",
             },
         ]
@@ -202,9 +205,7 @@ def list_difficulties() -> str:
     }, indent=2)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Entry point
-# ─────────────────────────────────────────────────────────────────────────────
 def main():
     mcp.run()
 

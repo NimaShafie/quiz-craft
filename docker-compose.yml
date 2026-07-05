@@ -25,6 +25,14 @@ services:
       - HOSTED_MODE=false
     command: streamlit run src/quiz_craft.py --server.port=8501 --server.address=0.0.0.0
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/quizcraft/.streamlit
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
       interval: 30s
@@ -62,6 +70,14 @@ services:
       # - TRUSTED_PROXY=true
     command: streamlit run src/quiz_craft.py --server.port=8502 --server.address=0.0.0.0
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/quizcraft/.streamlit
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8502/_stcore/health"]
       interval: 30s

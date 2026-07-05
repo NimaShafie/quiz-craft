@@ -72,9 +72,7 @@ def _load_module(hosted_mode: bool = True, trusted_proxy: bool = False):
     return qc
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Helpers
-# ─────────────────────────────────────────────────────────────────────────────
 def _make_ip_allowed(qc, session_id="sess-001", n_times=0):
     """Pre-populate the ip_store with n_times past requests for session_id."""
     _streamlit_mock.runtime.scriptrunner.get_script_run_ctx.return_value = _make_ctx(session_id)
@@ -93,9 +91,7 @@ def _make_ip_allowed(qc, session_id="sess-001", n_times=0):
     return ip
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Basic allow / deny
-# ─────────────────────────────────────────────────────────────────────────────
 class TestCheckRateLimitBasic:
     def test_first_request_allowed(self):
         qc = _load_module(hosted_mode=True)
@@ -107,7 +103,7 @@ class TestCheckRateLimitBasic:
     def test_non_hosted_always_allowed(self):
         qc = _load_module(hosted_mode=False)
         _streamlit_mock.runtime.scriptrunner.get_script_run_ctx.return_value = _make_ctx("s1")
-        allowed, msg = qc.check_rate_limit()
+        allowed, _ = qc.check_rate_limit()
         assert allowed is True
 
     def test_limit_exceeded_returns_false(self):
@@ -133,9 +129,7 @@ class TestCheckRateLimitBasic:
         assert allowed is True
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Cooldown
-# ─────────────────────────────────────────────────────────────────────────────
 class TestCooldown:
     def test_cooldown_blocks_rapid_requests(self):
         qc = _load_module(hosted_mode=True)
@@ -159,9 +153,7 @@ class TestCooldown:
         assert allowed is True
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # record_request
-# ─────────────────────────────────────────────────────────────────────────────
 class TestRecordRequest:
     def test_record_increments_timestamps(self):
         qc = _load_module(hosted_mode=True)
@@ -179,9 +171,7 @@ class TestRecordRequest:
         assert len(qc._ip_store) == 0
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # get_remaining_quota
-# ─────────────────────────────────────────────────────────────────────────────
 class TestRemainingQuota:
     def test_fresh_ip_has_full_quota(self):
         qc = _load_module(hosted_mode=True)
@@ -206,9 +196,7 @@ class TestRemainingQuota:
         assert total == 0
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Expired timestamp cleanup
-# ─────────────────────────────────────────────────────────────────────────────
 class TestTimestampCleanup:
     def test_old_timestamps_not_counted(self):
         qc = _load_module(hosted_mode=True)
@@ -238,9 +226,7 @@ class TestTimestampCleanup:
         assert after < before, "Stale entries should have been evicted"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # X-Forwarded-For — only trusted when TRUSTED_PROXY=true
-# ─────────────────────────────────────────────────────────────────────────────
 class TestClientIp:
     def test_session_id_used_when_trusted_proxy_off(self):
         qc = _load_module(hosted_mode=True, trusted_proxy=False)

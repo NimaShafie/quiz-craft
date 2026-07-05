@@ -1,18 +1,19 @@
 # QuizCraft Dockerfile
 # Author: Nima Shafie
 
-FROM python:3.12-slim
+# python:3.12-slim (digest-pinned for reproducible, immutable builds)
+FROM python@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf
 
 WORKDIR /app
 
 # System deps (curl needed for HEALTHCHECK)
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Install Python deps first (layer caching)
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Install Python deps first (layer caching) from the hash-pinned lockfile
+COPY requirements.lock .
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
 # Copy application
 COPY . /app

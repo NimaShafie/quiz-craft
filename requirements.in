@@ -1,0 +1,7 @@
+# Direct runtime dependencies (Streamlit UI profile). Transitive versions are
+# frozen with hashes in requirements.lock — regenerate with:
+#   pip-compile --generate-hashes --output-file=requirements.lock requirements.in
+requests>=2.34.2
+fpdf2>=2.8.7
+pypdf>=6.14.2
+streamlit>=1.58.0

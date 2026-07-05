@@ -26,7 +26,7 @@ from typing import Optional
 
 from typing_extensions import Annotated
 
-from generate_quiz_from_prompt import DIFFICULTY_PROFILES, generate_quiz
+from generate_quiz_from_prompt import DIFFICULTY_PROFILES, FIB, MC, TF, generate_quiz
 
 app = typer.Typer(
     name="quizcraft",
@@ -34,7 +34,7 @@ app = typer.Typer(
     add_completion=False,
 )
 
-_VALID_TYPES = ["Multiple Choice", "True/False", "Fill in the Blanks"]
+_VALID_TYPES = [MC, TF, FIB]
 _VALID_DIFFICULTIES = list(DIFFICULTY_PROFILES.keys())
 
 
@@ -47,7 +47,7 @@ def _parse_types(types_str: str) -> list[str]:
                 err=True,
             )
             raise typer.Exit(1)
-    return result or ["Multiple Choice"]
+    return result or [MC]
 
 
 @app.command()
@@ -73,7 +73,7 @@ def main(
     types: Annotated[
         str,
         typer.Option("--types", help="Comma-separated question types."),
-    ] = "Multiple Choice",
+    ] = MC,
     output: Annotated[
         str,
         typer.Option("--output", "-o", help="Output format: json (default), txt, pdf"),
@@ -125,31 +125,26 @@ def main(
         typer.echo("Error: model returned an empty quiz. Try a different topic or model.", err=True)
         raise typer.Exit(1)
 
-    output = output.lower()
+    _emit_output(output.lower(), result, topic, output_file)
+
+
+def _write_text(content: str, output_file: Optional[str]) -> None:
+    if output_file:
+        with open(output_file, "w", encoding="utf-8") as f:
+            f.write(content)
+        typer.echo(f"Quiz saved to {output_file}", err=True)
+    else:
+        typer.echo(content)
+
+
+def _emit_output(output: str, result: dict, topic: str, output_file: Optional[str]) -> None:
     if output == "json":
-        content = json.dumps(result, indent=2, ensure_ascii=False)
-        if output_file:
-            with open(output_file, "w", encoding="utf-8") as f:
-                f.write(content)
-            typer.echo(f"Quiz saved to {output_file}", err=True)
-        else:
-            typer.echo(content)
-
+        _write_text(json.dumps(result, indent=2, ensure_ascii=False), output_file)
     elif output == "txt":
-        content = _format_as_text(result, topic)
-        if output_file:
-            with open(output_file, "w", encoding="utf-8") as f:
-                f.write(content)
-            typer.echo(f"Quiz saved to {output_file}", err=True)
-        else:
-            typer.echo(content)
-
+        _write_text(_format_as_text(result, topic), output_file)
     elif output == "pdf":
-        if not output_file:
-            output_file = "quiz.pdf"
-        _generate_pdf(result, topic, output_file)
-        typer.echo(f"PDF saved to {output_file}", err=True)
-
+        _generate_pdf(result, topic, output_file or "quiz.pdf")
+        typer.echo(f"PDF saved to {output_file or 'quiz.pdf'}", err=True)
     else:
         typer.echo(f"Error: unknown output format '{output}'. Use: json, txt, pdf", err=True)
         raise typer.Exit(1)

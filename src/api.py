@@ -11,7 +11,7 @@ OpenAPI JSON:     http://localhost:8000/openapi.json
 
 Security env vars (all optional — safe defaults for personal/local use):
     API_KEY          — when set, all endpoints require `X-API-Key: <value>` header
-    CORS_ORIGINS     — comma-separated allowed origins, or "*" (default) for open CORS
+    CORS_ORIGINS     — comma-separated allowed origins (default: none; cross-origin disabled)
     HOSTED_MODE      — "true" enables public-facing defaults (rate limiting at 5/hour)
     API_RATE_LIMIT   — slowapi limit string e.g. "10/hour"; overrides HOSTED_MODE default
     UVICORN_RELOAD   — "true" to enable auto-reload (default: false)
@@ -20,6 +20,7 @@ Security env vars (all optional — safe defaults for personal/local use):
 
 import logging
 import os
+import secrets
 import sys
 from typing import Literal
 
@@ -33,23 +34,23 @@ from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
-from generate_quiz_from_prompt import DIFFICULTY_PROFILES, generate_quiz, get_backend_config
+from generate_quiz_from_prompt import (
+    DIFFICULTY_PROFILES,
+    FIB,
+    MC,
+    TF,
+    generate_quiz,
+    get_backend_config,
+)
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Logging
-# ─────────────────────────────────────────────────────────────────────────────
 _logger = logging.getLogger("quizcraft.api")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s - %(message)s")
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Config from environment
-# ─────────────────────────────────────────────────────────────────────────────
-_cors_raw = os.environ.get("CORS_ORIGINS", "*")
-CORS_ORIGINS = (
-    [o.strip() for o in _cors_raw.split(",") if o.strip()]
-    if _cors_raw != "*"
-    else ["*"]
-)
+_cors_raw = os.environ.get("CORS_ORIGINS", "").strip()
+# Default-deny: cross-origin browser access is only enabled when explicitly configured.
+CORS_ORIGINS = [o.strip() for o in _cors_raw.split(",") if o.strip()]
 
 _API_KEY_ENV = os.environ.get("API_KEY", "").strip()
 _HOSTED_MODE = os.environ.get("HOSTED_MODE", "").lower() in ("true", "1", "yes")
@@ -57,9 +58,7 @@ _API_RATE_LIMIT_ENV = os.environ.get("API_RATE_LIMIT", "").strip()
 # Explicit API_RATE_LIMIT always wins; fall back to 5/hour when public-facing, else unlimited.
 _RATE_LIMIT = _API_RATE_LIMIT_ENV or ("5/hour" if _HOSTED_MODE else "")
 
-# ─────────────────────────────────────────────────────────────────────────────
 # App
-# ─────────────────────────────────────────────────────────────────────────────
 app = FastAPI(
     title="QuizCraft API",
     description=(
@@ -77,35 +76,30 @@ app = FastAPI(
     contact={"name": "Nima Shafie", "url": "https://github.com/NimaShafie"},
 )
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Middleware: CORS
-# ─────────────────────────────────────────────────────────────────────────────
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=CORS_ORIGINS,
-    allow_methods=["GET", "POST"],
-    allow_headers=["*"],
-)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
 # Middleware: security headers
-# ─────────────────────────────────────────────────────────────────────────────
 class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
-        response.headers["X-XSS-Protection"] = "1; mode=block"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
         return response
 
 
 app.add_middleware(_SecurityHeadersMiddleware)
 
-# ─────────────────────────────────────────────────────────────────────────────
+# Middleware: CORS (added last so it runs outermost in the chain)
+if CORS_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=CORS_ORIGINS,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "X-API-Key"],
+    )
+
 # Rate limiting (slowapi — optional dep, gates behind API_RATE_LIMIT env var)
-# ─────────────────────────────────────────────────────────────────────────────
 _limiter = None
 if _RATE_LIMIT:
     try:
@@ -133,9 +127,7 @@ def _rate_limit(limit_str: str):
     return decorator
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Auth: optional API key
-# ─────────────────────────────────────────────────────────────────────────────
 _api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
@@ -143,19 +135,15 @@ def _verify_api_key(key: str | None = Security(_api_key_header)) -> None:
     """No-op when API_KEY env var is unset (personal/local use). Enforces key when set."""
     if not _API_KEY_ENV:
         return
-    if key != _API_KEY_ENV:
+    if not secrets.compare_digest(key or "", _API_KEY_ENV):
         raise HTTPException(status_code=403, detail="Invalid or missing API key.")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Metadata
-# ─────────────────────────────────────────────────────────────────────────────
-QUESTION_TYPES = ["Multiple Choice", "True/False", "Fill in the Blanks"]
+QUESTION_TYPES = [MC, TF, FIB]
 DIFFICULTIES = list(DIFFICULTY_PROFILES.keys())
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Schemas
-# ─────────────────────────────────────────────────────────────────────────────
 class GenerateRequest(BaseModel):
     topic: str = Field(
         ...,
@@ -179,7 +167,7 @@ class GenerateRequest(BaseModel):
         description="Quiz difficulty level.",
     )
     question_types: list[Literal["Multiple Choice", "True/False", "Fill in the Blanks"]] = Field(
-        ["Multiple Choice"],
+        default_factory=lambda: [MC],
         description="Question types to include. At least one required. "
                     "Questions are distributed evenly across chosen types.",
         min_length=1,
@@ -225,9 +213,7 @@ class HealthResponse(BaseModel):
     detail: str = ""
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Routes
-# ─────────────────────────────────────────────────────────────────────────────
 @app.get(
     "/api/v1/health",
     response_model=HealthResponse,
@@ -284,6 +270,7 @@ def health():
     summary="List available models from the LLM backend",
     tags=["Status"],
     dependencies=[Depends(_verify_api_key)],
+    responses={503: {"description": "LLM backend is unavailable."}},
 )
 def list_models():
     """Return models available on the backend.
@@ -344,6 +331,7 @@ def difficulties():
     summary="Generate a quiz",
     tags=["Quiz"],
     dependencies=[Depends(_verify_api_key)],
+    responses={502: {"description": "Quiz generation failed or returned an empty quiz."}},
 )
 @_rate_limit(_RATE_LIMIT or "9999/second")
 def generate(req: GenerateRequest, request: Request):
@@ -382,9 +370,7 @@ def generate(req: GenerateRequest, request: Request):
     )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Entry point
-# ─────────────────────────────────────────────────────────────────────────────
 def main():
     import uvicorn
     _reload = os.environ.get("UVICORN_RELOAD", "false").lower() in ("true", "1", "yes")

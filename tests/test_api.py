@@ -47,9 +47,7 @@ def client():
             yield c
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # /api/v1/health
-# ─────────────────────────────────────────────────────────────────────────────
 class TestHealth:
     def test_returns_200(self, client):
         with patch("requests.get") as mock_get:
@@ -79,9 +77,7 @@ class TestHealth:
         assert resp.json()["status"] == "error"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # /api/v1/models
-# ─────────────────────────────────────────────────────────────────────────────
 class TestModels:
     def test_returns_200(self, client):
         with patch("requests.get") as mock_get:
@@ -114,9 +110,7 @@ class TestModels:
         assert "localhost" not in resp.json().get("detail", "")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # /api/v1/question-types and /api/v1/difficulties
-# ─────────────────────────────────────────────────────────────────────────────
 class TestMetadata:
     def test_question_types_no_auth(self, client):
         resp = client.get("/api/v1/question-types")
@@ -133,9 +127,7 @@ class TestMetadata:
         assert len(body["difficulties"]) == 3
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # POST /api/v1/quiz/generate
-# ─────────────────────────────────────────────────────────────────────────────
 class TestGenerate:
     _payload = {
         "topic": "World War II",
@@ -195,9 +187,7 @@ class TestGenerate:
         assert resp.status_code == 502
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # API key authentication
-# ─────────────────────────────────────────────────────────────────────────────
 class TestApiKeyAuth:
     _payload = {
         "topic": "Biology",
@@ -258,9 +248,7 @@ class TestApiKeyAuth:
             del os.environ["API_KEY"]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Security headers
-# ─────────────────────────────────────────────────────────────────────────────
 class TestSecurityHeaders:
     def test_x_content_type_options(self, client):
         resp = client.get("/api/v1/question-types")
@@ -275,9 +263,7 @@ class TestSecurityHeaders:
         assert resp.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Rate limiting — HOSTED_MODE coupling
-# ─────────────────────────────────────────────────────────────────────────────
 class TestHostedModeRateLimiting:
     def _reload_api(self):
         import importlib

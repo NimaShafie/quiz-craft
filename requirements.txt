@@ -19,7 +19,7 @@ fpdf2>=2.8.7
 pypdf>=6.14.2
 
 # ── Web UI (streamlit run src/quiz_craft.py) ─────────────────────────────────
-streamlit>=1.58.0
+streamlit>=1.68.0
 
 # ── REST API (python src/api.py  or  uvicorn api:app --app-dir src) ──────────
 # pip install fastapi "uvicorn[standard]"
@@ -31,6 +31,11 @@ streamlit>=1.58.0
 # mcp>=1.28.1
 
 # ── Dev / testing ─────────────────────────────────────────────────────────────
-# pip install pytest httpx
+# pip install -e ".[dev]"   (installs everything below)
 # pytest>=9.1.1
 # httpx>=0.28.1   # FastAPI test client
+# ruff>=0.15.20   # linter / formatter
+# mypy>=2.1.0     # static type checker
+# bandit>=1.9.4   # source security scanner
+# pip-audit>=2.9.0  # dependency CVE scanner (also runs in CI + weekly)
+# pre-commit>=4.0.0 # local git hooks (pre-commit install)

@@ -1,4 +1,4 @@
-.PHONY: run run-hosted api mcp test lint typecheck security install install-dev clean help
+.PHONY: run run-hosted api mcp test lint typecheck security audit precommit install install-dev clean help
 
 help:
 	@echo "QuizCraft — available make targets:"
@@ -10,6 +10,8 @@ help:
 	@echo "  lint         Run ruff linter"
 	@echo "  typecheck    Run mypy type checker"
 	@echo "  security     Run bandit security scanner"
+	@echo "  audit        Scan dependencies for known CVEs (pip-audit)"
+	@echo "  precommit    Run all pre-commit hooks against the tree"
 	@echo "  install      Install runtime dependencies"
 	@echo "  install-dev  Install all dependencies including dev tools"
 	@echo "  clean        Remove build artifacts and caches"
@@ -37,6 +39,12 @@ typecheck:
 
 security:
 	bandit -r src/ -ll
+
+audit:
+	pip-audit -r requirements.lock --strict
+
+precommit:
+	pre-commit run --all-files
 
 install:
 	pip install -r requirements.txt

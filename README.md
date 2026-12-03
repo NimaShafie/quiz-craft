@@ -2,8 +2,8 @@
 
 > AI-powered quiz generator — self-hosted with Ollama, built with Streamlit.
 
-**Author:** Nima Shafie  
-**Live:** [quizcraft.shafie.org](https://quizcraft.shafie.org)  
+**Author:** Nima Shafie
+**Live:** [quizcraft.shafie.org](https://quizcraft.shafie.org)
 **License:** [CC BY-NC-ND 4.0](LICENSE)
 
 ---
@@ -298,7 +298,27 @@ Additional recommendations:
 - **HTTPS** — terminate TLS at a reverse proxy (nginx, Caddy, Cloudflare Tunnel). Never expose plain HTTP.
 - **Do not expose Ollama port 11434** to the public internet — it has no auth.
 - **Separate the API service** — run `quizcraft-api` behind auth if you expose the REST API.
-- Regularly run `pip-audit` or `pip install safety && safety check` to scan for vulnerable deps.
+
+---
+
+## Staying up to date & secure
+
+Dependency freshness and supply-chain safety are automated:
+
+- **Automated updates** — [Renovate](https://docs.renovatebot.com) (`renovate.json`) opens
+  weekly PRs for Python deps, GitHub Actions, and Docker images. It regenerates the
+  hash-pinned `requirements.lock` (via `pip-compile --generate-hashes`) and keeps pre-commit
+  hook versions current. *Requires the Renovate GitHub App to be installed on the repo.*
+- **Vulnerability scanning in CI** — `pip-audit -r requirements.lock --strict` runs on every
+  push/PR and on a weekly schedule (so advisories published after a merge are still caught).
+  Run it locally with `make audit`.
+- **Static security analysis** — CodeQL (`.github/workflows/codeql.yml`) scans the source on
+  push/PR and weekly; findings appear in the repo's **Security → Code scanning** tab.
+- **Local guardrails** — install the pre-commit hooks so ruff + bandit run before each commit:
+  ```bash
+  pip install pre-commit && pre-commit install
+  ```
+  Run them against the whole tree anytime with `make precommit`.
 
 ---
 

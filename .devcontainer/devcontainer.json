@@ -1,7 +1,7 @@
 {
   "name": "Python 3",
   // Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
-  "image": "mcr.microsoft.com/devcontainers/python:2-3.11-bullseye",
+  "image": "mcr.microsoft.com/devcontainers/python:2-3.11-bullseye@sha256:0431a23549653b28cd74f71a555ddc3bd3853bf41db136d0c9911a258929919b",
   "customizations": {
     "codespaces": {
       "openFiles": [

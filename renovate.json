@@ -37,6 +37,12 @@
       "description": "Keep major updates isolated so breaking changes are reviewed on their own.",
       "matchUpdateTypes": ["major"],
       "groupName": null
+    },
+    {
+      "description": "Pin the Docker base image to the Python 3.12 line: requirements.lock is hash-compiled for 3.12 and the supported runtime is >=3.11 (tested through 3.13). Digest refreshes within 3.12 still apply.",
+      "matchManagers": ["dockerfile"],
+      "matchDepNames": ["python"],
+      "allowedVersions": "<3.13"
     }
   ]
 }

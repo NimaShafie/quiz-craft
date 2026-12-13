@@ -442,11 +442,15 @@ def _get_client_ip() -> str:
                     if ip:
                         return hashlib.sha256(ip.encode()).hexdigest()[:16]
     except Exception:
+        # Header access can fail if the Streamlit context is unavailable;
+        # fall through to the session-id based identifier below.
         pass
     try:
         ctx = st.runtime.scriptrunner.get_script_run_ctx()
         return hashlib.sha256(ctx.session_id.encode()).hexdigest()[:16]
     except Exception:
+        # No script-run context (e.g. called outside a Streamlit session);
+        # return a stable sentinel so rate limiting still has a key to group on.
         return "unknown"
 
 def check_rate_limit() -> tuple:

@@ -402,6 +402,8 @@ def extract_quiz_json(raw):
         if "quiz" in data:
             return data
     except json.JSONDecodeError:
+        # Raw output isn't valid JSON on its own; fall through to strip
+        # code fences and extract the first JSON object below.
         pass
     raw = re.sub(r"```(?:json)?", "", raw).strip()
     match = re.search(r"(\{[\s\S]*\})", raw)
@@ -411,6 +413,8 @@ def extract_quiz_json(raw):
             if "quiz" in data:
                 return data
         except json.JSONDecodeError:
+            # Extracted substring still isn't valid JSON; give up and
+            # signal failure to the caller with None.
             pass
     return None
 

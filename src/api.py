@@ -262,11 +262,14 @@ def health():
                     else f"Model '{model}' not pulled. Run: ollama pull {model}"
                 ),
             )
-    except Exception as e:
+    except Exception:
+        # Log the full exception server-side; return a generic detail so the
+        # (potentially public) endpoint never echoes internal error strings.
         _logger.exception("Health check failed")
         target = cfg.get("base_url") or cfg.get("host", "")
         return HealthResponse(
-            status="error", backend=cfg["type"], backend_url=target, detail=str(e)
+            status="error", backend=cfg["type"], backend_url=target,
+            detail="LLM backend health check failed. Check server logs.",
         )
 
 

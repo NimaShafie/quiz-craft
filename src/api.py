@@ -22,7 +22,7 @@ import logging
 import os
 import secrets
 import sys
-from typing import Literal
+from typing import Literal, cast
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -143,6 +143,9 @@ def _verify_api_key(key: str | None = Security(_api_key_header)) -> None:
 QUESTION_TYPES = [MC, TF, FIB]
 DIFFICULTIES = list(DIFFICULTY_PROFILES.keys())
 
+# Literal of the supported question-type strings, used for request validation.
+QuestionType = Literal["Multiple Choice", "True/False", "Fill in the Blanks"]
+
 # Schemas
 class GenerateRequest(BaseModel):
     topic: str = Field(
@@ -166,8 +169,10 @@ class GenerateRequest(BaseModel):
         "Medium",
         description="Quiz difficulty level.",
     )
-    question_types: list[Literal["Multiple Choice", "True/False", "Fill in the Blanks"]] = Field(
-        default_factory=lambda: [MC],
+    question_types: list[QuestionType] = Field(
+        # MC is typed `str`; cast pins it to the Literal so the factory's inferred
+        # return type matches the field annotation.
+        default_factory=lambda: [cast(QuestionType, MC)],
         description="Question types to include. At least one required. "
                     "Questions are distributed evenly across chosen types.",
         min_length=1,

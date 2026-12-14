@@ -39,10 +39,10 @@
       "groupName": null
     },
     {
-      "description": "Pin the Docker base image to the Python 3.12 line: requirements.lock is hash-compiled for 3.12 and the supported runtime is >=3.11 (tested through 3.13). Digest refreshes within 3.12 still apply.",
+      "description": "Pin the Docker base image to the Python 3.14 line: requirements.lock is hash-compiled for 3.14 and the supported runtime is >=3.14. Digest refreshes within 3.14 still apply.",
       "matchManagers": ["dockerfile"],
       "matchDepNames": ["python"],
-      "allowedVersions": "<3.13"
+      "allowedVersions": "<3.15"
     }
   ]
 }

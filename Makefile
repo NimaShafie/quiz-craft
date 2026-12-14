@@ -42,6 +42,7 @@ security:
 
 audit:
 	pip-audit -r requirements.lock --strict
+	pip-audit -r requirements-api.lock --strict
 
 precommit:
 	pre-commit run --all-files

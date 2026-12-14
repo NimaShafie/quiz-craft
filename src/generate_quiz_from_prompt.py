@@ -7,8 +7,9 @@ Rewritten: 2026 — Fixed difficulty enforcement, prompt injection hardening,
            JSON robustness, and subprocess stdout isolation.
 
 Usage (CLI):
-    python generate_quiz_from_prompt.py \
-        <n_questions> <difficulty> <user_prompt> <question_types_csv>
+    echo "<prompt text>" | python generate_quiz_from_prompt.py \
+        <n_questions> <difficulty> <question_types_csv>
+    # The prompt is read from stdin (avoids shell arg-length / special-char issues).
 
 Returns: JSON to stdout (only the JSON block, nothing else)
 """

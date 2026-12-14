@@ -85,7 +85,7 @@ model_name = gemma3:12b
 
 Run Ollama and QuizCraft on the same computer. This is the simplest setup.
 
-**Prerequisites:** Python 3.11+, [Ollama](https://ollama.com/download)
+**Prerequisites:** Python 3.14+, [Ollama](https://ollama.com/download)
 
 ```bash
 # 1. Clone the repo
@@ -250,17 +250,26 @@ Environment variables take priority over `config.ini`. Use these for Docker or r
 quiz-craft/
 ├── src/
 │   ├── quiz_craft.py                 # Main Streamlit app (both modes)
-│   └── generate_quiz_from_prompt.py  # LLM quiz generation logic
+│   ├── generate_quiz_from_prompt.py  # LLM quiz generation core (shared by all frontends)
+│   ├── api.py                        # FastAPI REST server
+│   ├── cli.py                        # Typer command-line interface
+│   └── mcp_server.py                 # MCP server for Claude Code / Desktop
 ├── deployment/
 │   ├── nginx.conf.example            # nginx reverse proxy config template
 │   └── cloudflared.conf.example      # Cloudflare tunnel config template
+├── streamlit_config/config.toml      # Streamlit server hardening (XSRF on, CORS off)
 ├── images/logo/
 │   └── quiz-craft-logo.png
-├── tests/
-│   └── test_quiz_craft.py            # Offline unit tests (39 checks)
+├── tests/                            # Offline unit tests (122 checks, LLM calls mocked)
+│   ├── test_quiz_craft.py            # Formatting, validation, rate limiting
+│   ├── test_api.py                   # REST API endpoints
+│   ├── test_backend.py               # Backend config / health / dispatch
+│   ├── test_formatting.py            # Text + PDF export
+│   └── test_rate_limiting.py         # Hosted-mode quota logic
 ├── docs/                             # Project documentation
 ├── config.ini                        # Model + host config (fallback values)
-├── requirements.txt                  # Python dependencies
+├── requirements.txt                  # Python dependencies (floors)
+├── requirements.lock                 # Hash-pinned, reproducible (pip-compile)
 ├── Dockerfile                        # Container build
 └── docker-compose.yml                # Orchestration
 ```

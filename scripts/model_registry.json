@@ -1,0 +1,59 @@
+{
+  "$comment": [
+    "Curated candidate registry for the local Ollama backend, consumed by",
+    "scripts/check_model_upgrade.py and the model-upgrade GitHub Action.",
+    "",
+    "Why curated: Ollama's registry exposes model SIZES (a reliable proxy for the",
+    "resource footprint) but NOT quality/benchmark scores. So the resource gate is",
+    "data-driven (real manifest sizes fetched at run time) while `rank` is a",
+    "human-maintained quality ordering. Raise a model's rank when a better checkpoint",
+    "ships in the same size class; the action will then propose the upgrade via PR.",
+    "",
+    "resource_ceiling_gb keeps every candidate in the SAME resource range as the",
+    "current default. 3.5 GB admits the 4B-class q4_K_M quants (~2.5 GB) and excludes",
+    "q8_0/fp16 re-quants and the 7B+ models, which would change the RAM/VRAM profile.",
+    "",
+    "Each candidate: `pull` is the name written to config.ini and used by `ollama pull`;",
+    "`tag` is the exact registry manifest tag used only to look up the on-disk size."
+  ],
+  "backend": "ollama",
+  "resource_ceiling_gb": 3.5,
+  "candidates": [
+    {
+      "pull": "qwen3:4b-instruct-2507",
+      "tag": "4b-instruct-2507-q4_K_M",
+      "rank": 100,
+      "notes": "Qwen3 4B Instruct (2507 refresh) - strongest 4B-class instruct checkpoint, same footprint as 4b."
+    },
+    {
+      "pull": "qwen3:4b-thinking-2507",
+      "tag": "4b-thinking-2507-q4_K_M",
+      "rank": 90,
+      "notes": "Qwen3 4B Thinking (2507). Strong reasoning; emits <think> blocks (already stripped by the parser)."
+    },
+    {
+      "pull": "qwen3:4b",
+      "tag": "4b-q4_K_M",
+      "rank": 80,
+      "notes": "Previous default. Fast, reliable JSON output."
+    },
+    {
+      "pull": "gemma3:4b",
+      "tag": "4b-it-q4_K_M",
+      "rank": 70,
+      "notes": "Google Gemma 3 4B instruct. Solid general quality in the same size class."
+    },
+    {
+      "pull": "phi4-mini",
+      "tag": "3.8b-q4_K_M",
+      "rank": 60,
+      "notes": "Microsoft Phi-4-mini (3.8B). Competitive at the low end of the range."
+    },
+    {
+      "pull": "llama3.2:3b",
+      "tag": "3b-instruct-q4_K_M",
+      "rank": 50,
+      "notes": "Meta Llama 3.2 3B instruct. Smallest/fastest fallback."
+    }
+  ]
+}

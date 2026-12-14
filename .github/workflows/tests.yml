@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       - run: pip install ruff mypy bandit
       - run: ruff check src/ tests/
       - run: mypy src/ --ignore-missing-imports --no-strict-optional
@@ -30,11 +30,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       - run: pip install pip-audit
-      # Audit the hash-pinned lockfile against the PyPI/OSV advisory DBs.
+      # Audit the hash-pinned lockfiles against the PyPI/OSV advisory DBs.
       # --strict fails the build on any known vulnerability.
-      - run: pip-audit -r requirements.lock --strict
+      - run: pip-audit -r requirements.lock --strict      # UI / core profile
+      - run: pip-audit -r requirements-api.lock --strict   # REST API profile
 
   test:
     name: Tests (Python ${{ matrix.python-version }})
@@ -42,18 +43,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
-        run: |
-          pip install pytest pytest-cov httpx \
-            requests pypdf fpdf2 \
-            fastapi uvicorn pydantic \
-            starlette
+        # Install exactly what pyproject declares (core + the dev/test extra) so
+        # CI never drifts from the manifest. streamlit/fpdf are mocked in tests,
+        # so the UI extra is not needed here.
+        run: pip install -e ".[dev]"
       - name: Run tests with coverage
         # fail-under threshold is owned by [tool.coverage.report] in pyproject.toml —
         # do not duplicate it here; the CLI flag would silently override pyproject.toml

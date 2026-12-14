@@ -17,15 +17,13 @@ classifiers = [
     "Topic :: Education",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 dependencies = [
     "requests>=2.34.2",
-    "fpdf2>=2.8.7",
-    "pypdf>=7.2.0",  # 6.14.2–6.21.x carry parser CVEs (PDF uploads are untrusted input)
+    "fpdf2>=2.9.0",
+    "pypdf>=7.3.1",  # 6.14.2–6.21.x carry parser CVEs (PDF uploads are untrusted input)
 ]
 
 [project.optional-dependencies]
@@ -41,7 +39,7 @@ api = [
 ]
 # MCP server for Claude Code / Claude Desktop and other AI agents
 mcp = [
-    "mcp>=1.28.1",
+    "mcp>=1.30.0,<2",  # CVE-2026-115563 fixed in 1.30.0; 2.x renames FastMCP (breaking)
 ]
 # Anthropic Claude backend
 anthropic = [
@@ -57,7 +55,7 @@ all = [
     "fastapi>=0.138.1",
     "uvicorn[standard]>=0.49.0",
     "slowapi>=0.1.10",
-    "mcp>=1.28.1",
+    "mcp>=1.30.0,<2",  # CVE-2026-115563; 2.x is a breaking rename (FastMCP→MCPServer)
     "anthropic>=0.112.0",
     "typer>=0.26.8",
 ]
@@ -97,7 +95,7 @@ include = ["src*"]
 # ─────────────────────────────────────────────────────────────────────────────
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
@@ -116,9 +114,8 @@ select = ["E", "F", "W", "I"]
 "src/quiz_craft.py" = ["E501"]
 
 [tool.mypy]
-# 3.12 (within the supported 3.11–3.13 range, and what the CI lint job runs on):
-# numpy>=2.5 ships PEP 695 `type` aliases in its stubs that mypy only parses at 3.12+.
-python_version = "3.12"
+# Matches the project's single supported runtime (and the CI lint job): Python 3.14.
+python_version = "3.14"
 ignore_missing_imports = true
 no_strict_optional = true
 

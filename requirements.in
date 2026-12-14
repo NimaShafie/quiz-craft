@@ -2,6 +2,6 @@
 # frozen with hashes in requirements.lock — regenerate with:
 #   pip-compile --generate-hashes --output-file=requirements.lock requirements.in
 requests>=2.34.2
-fpdf2>=2.8.7
-pypdf>=7.2.0
+fpdf2>=2.9.0
+pypdf>=7.3.1
 streamlit>=1.68.0

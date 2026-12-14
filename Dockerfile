@@ -1,8 +1,8 @@
 # QuizCraft Dockerfile
 # Author: Nima Shafie
 
-# python:3.12-slim (tag + digest pinned for reproducible, immutable builds)
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+# python:3.14-slim (tag + digest pinned for reproducible, immutable builds)
+FROM python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
 
 WORKDIR /app
 

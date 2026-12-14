@@ -1,0 +1,7 @@
+# REST API profile (the public-facing FastAPI service).
+# Mirrors the [api] optional-dependencies in pyproject.toml. Transitive versions
+# are frozen with hashes in requirements-api.lock — regenerate with:
+#   pip-compile --generate-hashes --output-file=requirements-api.lock requirements-api.in
+fastapi>=0.138.1
+uvicorn[standard]>=0.49.0
+slowapi>=0.1.10

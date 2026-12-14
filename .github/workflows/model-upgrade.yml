@@ -1,0 +1,86 @@
+name: Model upgrade check
+
+# Checks monthly whether a better local Ollama model exists in the SAME resource
+# range as the one pinned in config.ini (see scripts/model_registry.json for the
+# ceiling and candidate ranking). If so, it opens a PR bumping config.ini so a
+# human reviews and merges the change — the workflow never pushes to main directly.
+
+on:
+  schedule:
+    - cron: "0 7 1 * *"  # 07:00 UTC on the 1st of each month
+  workflow_dispatch:      # allow manual runs from the Actions tab
+
+permissions:
+  contents: write        # create the upgrade branch
+  pull-requests: write   # open the PR
+
+jobs:
+  check:
+    name: Check for in-range model upgrade
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Evaluate candidates and apply best in-range model
+        id: check
+        # stdlib-only script; exit 10 means "upgrade found" — not a failure.
+        # Default shell runs with `set -e`, so disable it around the call to
+        # capture exit 10 instead of aborting the step.
+        run: |
+          set +e
+          python scripts/check_model_upgrade.py --apply
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ] && [ "$code" -ne 10 ]; then
+            exit "$code"
+          fi
+
+      - name: Open pull request if config.ini changed
+        if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT: ${{ steps.check.outputs.current_model }}
+          RECOMMENDED: ${{ steps.check.outputs.recommended_model }}
+          SIZE: ${{ steps.check.outputs.recommended_size_gb }}
+        run: |
+          set -euo pipefail
+          branch="chore/model-upgrade-${RECOMMENDED//[:\/]/-}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Skip if an open PR already proposes this exact branch.
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            echo "Branch $branch already exists upstream; skipping."
+            exit 0
+          fi
+
+          git checkout -b "$branch"
+          git add config.ini
+          git commit -m "chore(model): upgrade local default to ${RECOMMENDED}
+
+          Auto-selected by scripts/check_model_upgrade.py as the highest-ranked
+          model within the resource ceiling in scripts/model_registry.json.
+
+          ${CURRENT} -> ${RECOMMENDED} (~${SIZE} GB)"
+          git push origin "$branch"
+
+          gh pr create \
+            --title "chore(model): upgrade local default to ${RECOMMENDED}" \
+            --body "Automated by the **Model upgrade check** workflow.
+
+          A newer model ranks higher than the current default **within the same resource range** (ceiling defined in \`scripts/model_registry.json\`):
+
+          | | Model | Size |
+          |---|---|---|
+          | Current | \`${CURRENT}\` | — |
+          | Proposed | \`${RECOMMENDED}\` | ~${SIZE} GB |
+
+          Sizes are fetched live from the Ollama registry; the resource gate is data-driven, the quality ranking is curated in the registry file.
+
+          **Before merging:** pull the new model (\`ollama pull ${RECOMMENDED}\`) and sanity-check quiz generation. To reject an upgrade, lower its \`rank\` in the registry." \
+            --label "dependencies" \
+            --base main \
+            --head "$branch"

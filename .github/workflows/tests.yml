@@ -34,7 +34,13 @@ jobs:
       - run: pip install pip-audit
       # Audit the hash-pinned lockfiles against the PyPI/OSV advisory DBs.
       # --strict fails the build on any known vulnerability.
-      - run: pip-audit -r requirements.lock --strict      # UI / core profile
+      #
+      # Ignored (no fix released — revisit when Pillow ships a patch):
+      #   CVE-2026-137940 — SIGFPE/DoS in Pillow ImageMath INT32_MIN / -1 division
+      #     (CVSS 5.7, affects all Pillow <=13.0.0, the latest release). Reaches us
+      #     only transitively via streamlit; we never run ImageMath on untrusted
+      #     images, so this DoS vector is not exercised.
+      - run: pip-audit -r requirements.lock --strict --ignore-vuln CVE-2026-137940  # UI / core profile
       - run: pip-audit -r requirements-api.lock --strict   # REST API profile
 
   test:

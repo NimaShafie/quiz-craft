@@ -41,7 +41,10 @@ security:
 	bandit -r src/ -ll
 
 audit:
-	pip-audit -r requirements.lock --strict
+	# Mirror the CI audit job (.github/workflows/tests.yml). CVE-2026-137940 is an
+	# unfixed Pillow DoS reached only transitively via streamlit; ImageMath is never
+	# run on untrusted input here. Revisit when Pillow ships a patch.
+	pip-audit -r requirements.lock --strict --ignore-vuln CVE-2026-137940
 	pip-audit -r requirements-api.lock --strict
 
 precommit:

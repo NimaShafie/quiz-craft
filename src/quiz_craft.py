@@ -1054,4 +1054,5 @@ st.html(f'''<div class="qc-footer">
     &nbsp;·&nbsp; Built with <a href="https://streamlit.io">Streamlit</a>
     &nbsp;·&nbsp; Model: <a href="{_footer_model_url}">{_footer_model}</a>
     &nbsp;·&nbsp; <a href="http://localhost:8000/docs">API</a><br>
+    &copy; 2026-2027 QuizCraft
 </div>''')

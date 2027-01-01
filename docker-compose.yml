@@ -23,12 +23,15 @@ services:
       - OLLAMA_HOST=${OLLAMA_HOST:-http://host.docker.internal:11434}
       - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:4b}
       - HOSTED_MODE=false
+      - HOME=/home/quizcraft  # the image user has no home; Streamlit writes there
     command: streamlit run src/quiz_craft.py --server.port=8501 --server.address=0.0.0.0
     restart: unless-stopped
     read_only: true
+    # The root filesystem is read-only: every folder the app writes to must be listed.
     tmpfs:
       - /tmp
-      - /home/quizcraft/.streamlit
+      - /home/quizcraft/.streamlit:mode=1777
+      - /app/logs:mode=1777,size=64m
     cap_drop:
       - ALL
     security_opt:
@@ -63,6 +66,7 @@ services:
       - OLLAMA_HOST=${OLLAMA_HOST:-http://host.docker.internal:11434}
       - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:4b}
       - HOSTED_MODE=true
+      - HOME=/home/quizcraft  # the image user has no home; Streamlit writes there
       # Uncomment and set these for a secure public deployment:
       # - API_KEY=${API_KEY}
       # - CORS_ORIGINS=${CORS_ORIGINS}
@@ -71,9 +75,11 @@ services:
     command: streamlit run src/quiz_craft.py --server.port=8502 --server.address=0.0.0.0
     restart: unless-stopped
     read_only: true
+    # The root filesystem is read-only: every folder the app writes to must be listed.
     tmpfs:
       - /tmp
-      - /home/quizcraft/.streamlit
+      - /home/quizcraft/.streamlit:mode=1777
+      - /app/logs:mode=1777,size=64m
     cap_drop:
       - ALL
     security_opt:

@@ -6,6 +6,11 @@
   to the comparison table, corrected RAM/size estimates, and aligned all fallback defaults
   to the recommended `qwen3:4b`.
 
+### Fixed
+- Docker Compose: the page failed with `Read-only file system: '/app/src/../logs'` because the
+  read-only container had no writable log folder. `/app/logs` is now a small tmpfs, and `HOME`
+  points to the folder Streamlit writes to.
+
 ## [1.0.0] - 2026-04-04
 ### Added
 - Initial public release
